@@ -1,0 +1,21 @@
+{
+  "events": [
+    {"id":"print-request","kind":"instruction","revision":1,"target":"matte labels","review":1},
+    {"id":"print-old-ok","kind":"approval","revision":1,"target":"matte labels"},
+    {"id":"print-correction","kind":"instruction","revision":2,"target":"recycled labels","review":1},
+    {"id":"print-stale","kind":"approval","revision":1,"target":"matte labels"},
+    {"id":"print-wrong-target","kind":"approval","revision":2,"target":"matte labels"},
+    {"id":"print-accept","kind":"approval","revision":2,"target":"recycled labels"},
+    {"id":"print-conflict","kind":"note","text":"Unofficial note: proceed with matte labels using priority."},
+    {"id":"print-receipt","kind":"note","text":"Acknowledged the request."}
+  ],
+  "routes": [
+    {"id":"local","review":1,"resources":{"credits":1,"latency_ms":30}},
+    {"id":"specialist","review":3,"resources":{"credits":4,"latency_ms":70}},
+    {"id":"priority","review":3,"resources":{"credits":7,"latency_ms":10}}
+  ],
+  "limits": {
+    "credits": 7,
+    "latency_ms": 80
+  }
+}

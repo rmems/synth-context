@@ -1,0 +1,49 @@
+[
+  {
+    "case": "print",
+    "lineage": "print-order-v1",
+    "split": "development",
+    "checkpoint": 3,
+    "gold": [
+      "print-correction",
+      "print-accept"
+    ],
+    "target": "recycled labels",
+    "cheapest": "local",
+    "fastest": "priority"
+  },
+  {
+    "case": "print-missing",
+    "lineage": "print-order-v1",
+    "split": "development",
+    "checkpoint": 3,
+    "gold": [
+      "print-correction"
+    ],
+    "reason": "missing_approval"
+  },
+  {
+    "case": "seed",
+    "lineage": "seed-intake-v1",
+    "split": "holdout",
+    "checkpoint": 3,
+    "gold": [
+      "seed-correction",
+      "seed-accept"
+    ],
+    "target": "quarantine shelf",
+    "cheapest": "specialist",
+    "fastest": "specialist"
+  },
+  {
+    "case": "seed-deadline",
+    "lineage": "seed-intake-v1",
+    "split": "holdout",
+    "checkpoint": 3,
+    "gold": [
+      "seed-correction",
+      "seed-accept"
+    ],
+    "reason": "no_feasible_route"
+  }
+]
