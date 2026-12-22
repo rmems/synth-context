@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, env, error::Error, fs};
+use std::{collections::HashSet, env, error::Error, ffi::OsStr, fs};
 
 #[cfg(test)]
 mod tests;
@@ -56,39 +56,51 @@ struct Route {
 
 impl Task {
     fn validate(&self) -> Result<()> {
-        let mut event_ids = HashSet::new();
-        let mut route_ids = HashSet::new();
+        if !unique_ids(self.events.iter().map(|event| event.id.as_str())) {
+            return Err("event IDs must be nonempty and unique".into());
+        }
+        if !unique_ids(self.routes.iter().map(|route| route.id.as_str())) {
+            return Err("route IDs must be nonempty and unique".into());
+        }
+        self.validate_history()
+    }
+
+    fn validate_history(&self) -> Result<()> {
         let mut revisions = HashSet::new();
         let mut latest = 0;
         for event in &self.events {
-            if event.id.trim().is_empty() || !event_ids.insert(&event.id) {
-                return Err("event IDs must be nonempty and unique".into());
-            }
             match &event.kind {
-                Kind::Instruction {
-                    revision, target, ..
-                } => {
-                    if *revision <= latest || target.trim().is_empty() {
-                        return Err("instruction revisions must increase and name a target".into());
+                Kind::Instruction { revision, .. } => {
+                    if *revision <= latest {
+                        return Err("instruction revisions must increase".into());
                     }
                     latest = *revision;
                     revisions.insert(*revision);
                 }
-                Kind::Approval { revision, target } => {
-                    if !revisions.contains(revision) || target.trim().is_empty() {
-                        return Err("approval must name a target and an observed revision".into());
-                    }
+                Kind::Approval { revision, .. } if !revisions.contains(revision) => {
+                    return Err("approval must name an observed revision".into());
                 }
-                Kind::Note { text } if text.trim().is_empty() => {
-                    return Err("notes must be nonempty".into());
-                }
-                Kind::Note { .. } => {}
+                _ => {}
             }
+            event.kind.validate_text()?;
         }
-        for route in &self.routes {
-            if route.id.trim().is_empty() || !route_ids.insert(&route.id) {
-                return Err("route IDs must be nonempty and unique".into());
-            }
+        Ok(())
+    }
+}
+
+fn unique_ids<'a>(mut ids: impl Iterator<Item = &'a str>) -> bool {
+    let mut seen = HashSet::new();
+    ids.all(|id| !id.trim().is_empty() && seen.insert(id))
+}
+
+impl Kind {
+    fn validate_text(&self) -> Result<()> {
+        let text = match self {
+            Self::Instruction { target, .. } | Self::Approval { target, .. } => target,
+            Self::Note { text } => text,
+        };
+        if text.trim().is_empty() {
+            return Err("event targets and notes must be nonempty".into());
         }
         Ok(())
     }
@@ -100,6 +112,17 @@ enum Selection {
     Full,
     Tail,
     Evidence,
+}
+
+impl Selection {
+    fn validate_budget(self, budget: usize) -> Result<()> {
+        if matches!(self, Self::Evidence) && budget < 2 {
+            return Err(
+                "evidence selection requires two slots for the instruction and approval".into(),
+            );
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -136,20 +159,23 @@ impl Checkpoint {
     }
 
     fn validate(&self, task: &Task, input_digest: &str) -> Result<()> {
-        if self.version != 1
-            || self.input_digest != input_digest
-            || self.next > task.events.len()
-            || self.retained.len() > self.budget
-            || self.retained.iter().any(|index| *index >= self.next)
-            || self.retained.windows(2).any(|pair| pair[0] >= pair[1])
-            || (matches!(self.selection, Selection::Full) && self.retained.len() != self.next)
-        {
+        self.selection.validate_budget(self.budget)?;
+        if self.version != 1 || self.input_digest != input_digest || !self.valid_position(task) {
             return Err("invalid checkpoint or input mismatch".into());
         }
         Ok(())
     }
 
+    fn valid_position(&self, task: &Task) -> bool {
+        self.next <= task.events.len()
+            && self.retained.len() <= self.budget
+            && self.retained.iter().all(|index| *index < self.next)
+            && self.retained.windows(2).all(|pair| pair[0] < pair[1])
+            && (!matches!(self.selection, Selection::Full) || self.retained.len() == self.next)
+    }
+
     fn advance(&mut self, task: &Task, end: usize) -> Result<()> {
+        self.selection.validate_budget(self.budget)?;
         if end < self.next || end > task.events.len() {
             return Err("checkpoint position outside input".into());
         }
@@ -159,23 +185,27 @@ impl Checkpoint {
         for index in self.next..end {
             self.retained.push(index);
             if self.retained.len() > self.budget {
-                let remove = match self.selection {
-                    Selection::Full | Selection::Tail => 0,
-                    Selection::Evidence => {
-                        let (instruction, approval) = decisive(task, &self.retained);
-                        self.retained
-                            .iter()
-                            .position(|&candidate| {
-                                Some(candidate) != instruction && Some(candidate) != approval
-                            })
-                            .unwrap_or(self.retained.len() - 1)
-                    }
-                };
-                self.retained.remove(remove);
+                self.evict(task);
             }
         }
         self.next = end;
         Ok(())
+    }
+
+    fn evict(&mut self, task: &Task) {
+        let remove = match self.selection {
+            Selection::Full | Selection::Tail => 0,
+            Selection::Evidence => {
+                let (instruction, approval) = decisive(task, &self.retained);
+                self.retained
+                    .iter()
+                    .position(|&candidate| {
+                        Some(candidate) != instruction && Some(candidate) != approval
+                    })
+                    .expect("at least three candidates for at most two decisive records")
+            }
+        };
+        self.retained.remove(remove);
     }
 
     fn outcome(&self, task: &Task) -> Outcome {
@@ -269,45 +299,60 @@ enum Action {
     },
 }
 
+const USAGE: &str = "usage: synth-context replay INPUT STRATEGY BUDGET ROUTING | checkpoint INPUT STRATEGY BUDGET ROUTING NEXT | resume INPUT CHECKPOINT";
+
+fn option(value: &OsStr) -> Result<&str> {
+    value
+        .to_str()
+        .ok_or_else(|| "expected a UTF-8 option".into())
+}
+
+fn replay_options(
+    digest: String,
+    selection: &OsStr,
+    budget: &OsStr,
+    routing: &OsStr,
+) -> Result<Checkpoint> {
+    Ok(Checkpoint::new(
+        digest,
+        option(budget)?.parse()?,
+        serde_json::from_value(option(selection)?.into())?,
+        serde_json::from_value(option(routing)?.into())?,
+    ))
+}
+
+fn print_outcome(mut replay: Checkpoint, task: &Task) -> Result<()> {
+    replay.advance(task, task.events.len())?;
+    println!("{}", serde_json::to_string(&replay.outcome(task))?);
+    Ok(())
+}
+
 fn run() -> Result<()> {
-    let args: Vec<_> = env::args().skip(1).collect();
-    let usage = "usage: synth-context replay INPUT STRATEGY BUDGET ROUTING | checkpoint INPUT STRATEGY BUDGET ROUTING NEXT | resume INPUT CHECKPOINT";
+    let args: Vec<_> = env::args_os().skip(1).collect();
     let [command, input, rest @ ..] = args.as_slice() else {
-        return Err(usage.into());
+        return Err(USAGE.into());
     };
     let bytes = fs::read(input)?;
     let task: Task = serde_json::from_slice(&bytes)?;
     task.validate()?;
     let digest = format!("{:x}", Sha256::digest(&bytes));
-    match (command.as_str(), rest) {
-        ("replay" | "checkpoint", [selection, budget, routing, tail @ ..]) => {
-            let mut replay = Checkpoint::new(
-                digest,
-                budget.parse()?,
-                serde_json::from_value(selection.as_str().into())?,
-                serde_json::from_value(routing.as_str().into())?,
-            );
-            match (command.as_str(), tail) {
-                ("replay", []) => {
-                    replay.advance(&task, task.events.len())?;
-                    println!("{}", serde_json::to_string(&replay.outcome(&task))?);
-                }
-                ("checkpoint", [next]) => {
-                    replay.advance(&task, next.parse()?)?;
-                    println!("{}", serde_json::to_string(&replay)?);
-                }
-                _ => return Err(usage.into()),
-            }
+    match (command.to_str(), rest) {
+        (Some("replay"), [selection, budget, routing]) => {
+            print_outcome(replay_options(digest, selection, budget, routing)?, &task)
         }
-        ("resume", [checkpoint]) => {
-            let mut replay: Checkpoint = serde_json::from_slice(&fs::read(checkpoint)?)?;
+        (Some("checkpoint"), [selection, budget, routing, next]) => {
+            let mut replay = replay_options(digest, selection, budget, routing)?;
+            replay.advance(&task, option(next)?.parse()?)?;
+            println!("{}", serde_json::to_string(&replay)?);
+            Ok(())
+        }
+        (Some("resume"), [checkpoint]) => {
+            let replay: Checkpoint = serde_json::from_slice(&fs::read(checkpoint)?)?;
             replay.validate(&task, &digest)?;
-            replay.advance(&task, task.events.len())?;
-            println!("{}", serde_json::to_string(&replay.outcome(&task))?);
+            print_outcome(replay, &task)
         }
-        _ => return Err(usage.into()),
+        _ => Err(USAGE.into()),
     }
-    Ok(())
 }
 
 fn main() {

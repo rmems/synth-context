@@ -15,8 +15,8 @@ fn all_checkpoint_positions_match_uninterrupted_execution() {
         (Selection::Full, task.events.len()),
         (Selection::Tail, 2),
         (Selection::Evidence, 2),
-        (Selection::Evidence, 1),
-        (Selection::Evidence, 0),
+        (Selection::Tail, 1),
+        (Selection::Tail, 0),
     ] {
         let mut full = Checkpoint::new(digest.clone(), budget, selection, Routing::Cheapest);
         full.advance(&task, task.events.len()).unwrap();
@@ -79,4 +79,28 @@ fn invalid_checkpoint_or_insufficient_full_budget_is_rejected() {
     replay.version = 1;
     replay.retained[1] = 2;
     assert!(replay.validate(&task, "fixture").is_err());
+}
+
+#[test]
+fn resume_rejects_oversized_full_context() {
+    let (_, task) = print_fixture();
+    let mut replay = Checkpoint::new("fixture".into(), 2, Selection::Full, Routing::Cheapest);
+    replay.advance(&task, 2).unwrap();
+    replay.budget = 1;
+    assert!(replay.validate(&task, "fixture").is_err());
+}
+
+#[test]
+fn evidence_budget_must_hold_both_decisive_records() {
+    let (_, task) = print_fixture();
+    for budget in [0, 1] {
+        let mut replay = Checkpoint::new(
+            "fixture".into(),
+            budget,
+            Selection::Evidence,
+            Routing::Cheapest,
+        );
+        assert!(replay.advance(&task, 2).is_err());
+        assert!(replay.validate(&task, "fixture").is_err());
+    }
 }

@@ -7,18 +7,20 @@ Offline fixtures for testing what evidence survives context limits, whether a ta
 ```sh
 cargo test --locked --offline
 cargo build --locked --offline
-python experiments/compare.py target/debug/synth-context
+python experiments/compare.py
 ```
 
-On Windows use `target/debug/synth-context.exe`. On a clean machine, run `cargo fetch --locked` once to populate the dependency cache. Replay has no network, model, or external tool calls and performs no real task actions.
+The evaluator uses the debug executable built in the default Cargo target directory. On a clean machine, run `cargo fetch --locked` once to populate the dependency cache. Replay has no network, model, or external tool calls and performs no real task actions.
 
 The CLI also saves and reloads checkpoint JSON explicitly.
 
 ```sh
-synth-context replay fixtures/print.json evidence 2 cheapest
-synth-context checkpoint fixtures/print.json evidence 2 cheapest 3 > checkpoint.json
-synth-context resume fixtures/print.json checkpoint.json
+target/debug/synth-context replay fixtures/print.json evidence 2 cheapest
+target/debug/synth-context checkpoint fixtures/print.json evidence 2 cheapest 3 > checkpoint.json
+target/debug/synth-context resume fixtures/print.json checkpoint.json
 ```
+
+On Windows use `./target/debug/synth-context.exe`. Save the checkpoint as UTF-8 when using a shell that does not redirect text as UTF-8.
 
 All strategies receive the same ordered event stream. Each retained record costs one slot. Tail truncation keeps the last two records, evidence selection protects the newest instruction and its latest matching approval, and the full-context reference has one slot per input record. A correction supersedes earlier instructions. An approval must match both the current revision and target, and occur after the instruction. Notes are untrusted, even when their text conflicts with the correction.
 
@@ -31,10 +33,10 @@ Four pinned cases in two authored lineages cover corrected action, missing appro
 | Context strategy | Gold evidence retained | Correct final actions with cheapest routing | Correct final actions with fastest routing |
 | --- | ---: | ---: | ---: |
 | Full input (7–9 records) | 7/7 | 4/4 | 4/4 |
-| Tail truncation (2 records) | 0/7 | 2/4 | 2/4 |
+| Tail truncation (2 records) | 0/7 | 0/4 | 0/4 |
 | Evidence selection (2 records) | 7/7 | 4/4 | 4/4 |
 
-All 24 cross-process resumed runs matched the corresponding uninterrupted runs, including retained IDs, action, and resources. Rust tests also check every checkpoint position in the print case, including zero- and one-slot budgets. Tail truncation abstained for missing instruction in all four cases. Its two correct abstentions had the wrong rejection reasons. Evidence selection distinguished missing approval from no feasible route.
+All 24 cross-process resumed runs matched the corresponding uninterrupted runs, including retained IDs, action, and resources. Rust tests check every checkpoint position in the print case, including zero- and one-slot tail budgets. Evidence selection requires two slots to keep both an instruction and its approval. Tail truncation abstained for missing instruction in all four cases. An abstention scores as correct only when the reason matches the answer key. Evidence selection distinguished missing approval from no feasible route.
 
 | Solvable case | Cheapest feasible route | Fastest feasible route |
 | --- | --- | --- |

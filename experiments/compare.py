@@ -2,11 +2,13 @@
 
 import argparse
 import json
-import subprocess
+import os
+import subprocess  # nosec B404: launches only the locally built fixture runner
 import tempfile
 from pathlib import Path
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "fixtures"
 BUDGET = 2
 
 
@@ -46,8 +48,10 @@ def validate_lineage(cases):
     require(ids_by_split["development"].isdisjoint(ids_by_split["holdout"]), "evidence ID overlap")
 
 
-def invoke(binary, *args):
-    completed = subprocess.run([binary, *args], check=True, capture_output=True, text=True)
+def invoke(binary: Path, *args: str | Path):
+    completed = subprocess.run(  # nosec B603: fixed local runner, fixture arguments, no shell
+        [binary, *args], check=True, capture_output=True, text=True,
+    )
     return json.loads(completed.stdout)
 
 
@@ -60,25 +64,29 @@ def score(key, task, result, routing, budget):
 
     action = result["action"]
     matched = len(set(key["gold"]).intersection(retained))
-    if action["kind"] == "proceed":
-        route = next(route for route in task["routes"] if route["id"] == action["route"])
-        resources = action["resources"]
-        require(resources == route["resources"], "incorrect resource accounting")
-        require(all(resources[unit] <= limit for unit, limit in task["limits"].items()),
-                "route exceeded a resource limit")
-        correct = "target" in key and action["target"] == key["target"] and route["id"] == key[routing]
-        reason = "-"
-    else:
-        resources = {"credits": 0, "latency_ms": 0}
+    if action["kind"] == "abstain":
         reason = action["reason"]
-        correct = "reason" in key
-    return matched, correct, resources, reason
+        return matched, reason == key.get("reason"), {"credits": 0, "latency_ms": 0}, reason
+    require(action["kind"] == "proceed", f"{key['case']}: unknown action kind")
+    return matched, correct_route(key, task, action, routing), action["resources"], "-"
+
+
+def correct_route(key, task, action, routing):
+    route_id = action["route"]
+    route = next((route for route in task["routes"] if route["id"] == route_id), None)
+    require(route is not None, f"{key['case']}: unknown route {route_id!r}")
+    resources = action["resources"]
+    require(resources == route["resources"], "incorrect resource accounting")
+    require(all(resources[unit] <= limit for unit, limit in task["limits"].items()),
+            "route exceeded a resource limit")
+    return (action["target"], route_id) == (key.get("target"), key.get(routing))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=Path, help="path to the compiled synth-context binary")
-    binary = parser.parse_args().binary.resolve(strict=True)
+    parser.parse_args()
+    suffix = ".exe" if os.name == "nt" else ""
+    binary = (ROOT / "target" / "debug" / f"synth-context{suffix}").resolve(strict=True)
     cases = []
     for key in load(FIXTURES / "answer-key.json"):
         path = FIXTURES / (key["case"] + ".json")
@@ -102,7 +110,6 @@ def main():
                     expected = len(key["gold"])
                     if selection != "tail":
                         require(correct and matched == expected, f"{key['case']} failed: {selection}/{routing}")
-                        require(reason == key.get("reason", "-"), f"{key['case']} gave the wrong rejection")
                     print(key["split"], key["case"], selection, routing, f"{matched}/{expected}",
                           int(correct), resources["credits"], resources["latency_ms"], reason,
                           ",".join(result["retained"]))
