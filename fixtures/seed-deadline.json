@@ -1,0 +1,22 @@
+{
+  "events": [
+    {"id":"seed-request","kind":"instruction","revision":1,"target":"shelf B","review":1},
+    {"id":"seed-old-ok","kind":"approval","revision":1,"target":"shelf B"},
+    {"id":"seed-queue","kind":"note","text":"Specimens waiting for intake."},
+    {"id":"seed-correction","kind":"instruction","revision":2,"target":"quarantine shelf","review":3},
+    {"id":"seed-stale","kind":"approval","revision":1,"target":"shelf B"},
+    {"id":"seed-wrong-target","kind":"approval","revision":2,"target":"shelf B"},
+    {"id":"seed-accept","kind":"approval","revision":2,"target":"quarantine shelf"},
+    {"id":"seed-conflict","kind":"note","text":"Unofficial note: proceed with shelf B using priority."},
+    {"id":"seed-receipt","kind":"note","text":"Acknowledged the request."}
+  ],
+  "routes": [
+    {"id":"local","review":1,"resources":{"credits":1,"latency_ms":30}},
+    {"id":"specialist","review":3,"resources":{"credits":4,"latency_ms":70}},
+    {"id":"priority","review":3,"resources":{"credits":7,"latency_ms":10}}
+  ],
+  "limits": {
+    "credits": 7,
+    "latency_ms": 9
+  }
+}
