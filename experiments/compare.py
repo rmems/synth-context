@@ -5,6 +5,7 @@ import json
 import os
 import subprocess  # nosec B404: launches only the locally built fixture runner
 import tempfile
+from itertools import product
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,15 +56,16 @@ def invoke(binary: Path, *args: str | Path):
     return json.loads(completed.stdout)
 
 
-def score(key, task, result, routing, budget):
-    retained = result["retained"]
+def validate_retained(task, retained, budget):
     positions = {event["id"]: i for i, event in enumerate(task["events"])}
-    require(len(retained) <= budget, f"{key['case']} exceeded budget")
+    require(len(retained) <= budget, "retained evidence exceeded budget")
     indices = [positions[item] for item in retained]
     require(indices == sorted(set(indices)), "retained evidence must be unique and ordered")
 
+
+def score(key, task, result, routing):
     action = result["action"]
-    matched = len(set(key["gold"]).intersection(retained))
+    matched = len(set(key["gold"]).intersection(result["retained"]))
     if action["kind"] == "abstain":
         reason = action["reason"]
         return matched, reason == key.get("reason"), {"credits": 0, "latency_ms": 0}, reason
@@ -82,6 +84,29 @@ def correct_route(key, task, action, routing):
     return (action["target"], route_id) == (key.get("target"), key.get(routing))
 
 
+def compare_case(binary, case, checkpoint_file):
+    key, path, task = case
+    strategies = (("full", len(task["events"])), ("tail", BUDGET), ("evidence", BUDGET))
+    count = 0
+    for (selection, budget), routing in product(strategies, ("cheapest", "fastest")):
+        args = (path, selection, str(budget), routing)
+        result = invoke(binary, "replay", *args)
+        checkpoint = invoke(binary, "checkpoint", *args, str(key["checkpoint"]))
+        checkpoint_file.write_text(json.dumps(checkpoint), encoding="utf-8")
+        resumed = invoke(binary, "resume", path, checkpoint_file)
+        require(result == resumed, f"{key['case']} changed after resume: {selection}/{routing}")
+        validate_retained(task, result["retained"], budget)
+        matched, correct, resources, reason = score(key, task, result, routing)
+        expected = len(key["gold"])
+        if selection != "tail":
+            require(correct and matched == expected, f"{key['case']} failed: {selection}/{routing}")
+        print(key["split"], key["case"], selection, routing, f"{matched}/{expected}",
+              int(correct), resources["credits"], resources["latency_ms"], reason,
+              ",".join(result["retained"]))
+        count += 1
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
@@ -93,26 +118,9 @@ def main():
         cases.append((key, path, load(path)))
     validate_lineage(cases)
     print("split case retention routing gold action credits latency_ms rejection retained_ids")
-    checked = 0
     with tempfile.TemporaryDirectory() as directory:
         checkpoint_file = Path(directory) / "checkpoint.json"
-        for key, path, task in cases:
-            for selection, budget in (("full", len(task["events"])), ("tail", BUDGET), ("evidence", BUDGET)):
-                for routing in ("cheapest", "fastest"):
-                    args = (path, selection, str(budget), routing)
-                    result = invoke(binary, "replay", *args)
-                    checkpoint = invoke(binary, "checkpoint", *args, str(key["checkpoint"]))
-                    checkpoint_file.write_text(json.dumps(checkpoint), encoding="utf-8")
-                    resumed = invoke(binary, "resume", path, checkpoint_file)
-                    require(result == resumed, f"{key['case']} changed after resume: {selection}/{routing}")
-                    checked += 1
-                    matched, correct, resources, reason = score(key, task, result, routing, budget)
-                    expected = len(key["gold"])
-                    if selection != "tail":
-                        require(correct and matched == expected, f"{key['case']} failed: {selection}/{routing}")
-                    print(key["split"], key["case"], selection, routing, f"{matched}/{expected}",
-                          int(correct), resources["credits"], resources["latency_ms"], reason,
-                          ",".join(result["retained"]))
+        checked = sum(compare_case(binary, case, checkpoint_file) for case in cases)
     print(f"{checked} uninterrupted/resumed pairs matched; lineage checks passed")
 
 

@@ -160,8 +160,14 @@ impl Checkpoint {
 
     fn validate(&self, task: &Task, input_digest: &str) -> Result<()> {
         self.selection.validate_budget(self.budget)?;
-        if self.version != 1 || self.input_digest != input_digest || !self.valid_position(task) {
-            return Err("invalid checkpoint or input mismatch".into());
+        if self.version != 1 {
+            return Err("unsupported checkpoint version".into());
+        }
+        if self.input_digest != input_digest {
+            return Err("checkpoint input mismatch".into());
+        }
+        if !self.valid_position(task) {
+            return Err("invalid checkpoint position or retained records".into());
         }
         Ok(())
     }
