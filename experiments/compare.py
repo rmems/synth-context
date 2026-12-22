@@ -58,11 +58,17 @@ def invoke(binary: Path, *args: str | Path):
     return json.loads(completed.stdout)
 
 
-def validate_retained(task, retained, budget):
+def validate_retained(task, retained, budget, selection):
     positions = {event["id"]: i for i, event in enumerate(task["events"])}
     require(len(retained) <= budget, "retained evidence exceeded budget")
     indices = [positions[item] for item in retained]
     require(indices == sorted(set(indices)), "retained evidence must be unique and ordered")
+
+    if selection == "full":
+        require(retained == list(positions), "full context must retain the entire event stream")
+    if selection == "tail":
+        start = max(0, len(positions) - budget)
+        require(retained == list(positions)[start:], "tail must retain the final budgeted records")
 
 
 def score(key, task, result, routing):
@@ -97,7 +103,7 @@ def compare_case(binary, case, checkpoint_file):
         checkpoint_file.write_text(json.dumps(checkpoint), encoding="utf-8")
         resumed = invoke(binary, "resume", path, checkpoint_file)
         require(result == resumed, f"{key['case']} changed after resume: {selection}/{routing}")
-        validate_retained(task, result["retained"], budget)
+        validate_retained(task, result["retained"], budget, selection)
         matched, correct, resources, reason = score(key, task, result, routing)
         expected = len(key["gold"])
         if selection != "tail":
