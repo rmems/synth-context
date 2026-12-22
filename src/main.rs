@@ -333,36 +333,54 @@ fn print_outcome(mut replay: Checkpoint, task: &Task) -> Result<()> {
     Ok(())
 }
 
-fn run() -> Result<()> {
-    let args: Vec<_> = env::args_os().skip(1).collect();
-    let [command, input, rest @ ..] = args.as_slice() else {
+fn save_checkpoint(mut replay: Checkpoint, task: &Task, next: &OsStr) -> Result<()> {
+    replay.advance(task, option(next)?.parse()?)?;
+    println!("{}", serde_json::to_string(&replay)?);
+    Ok(())
+}
+
+fn resume_checkpoint(checkpoint: &OsStr, task: &Task, digest: &str) -> Result<()> {
+    let replay: Checkpoint = serde_json::from_slice(&fs::read(checkpoint)?)?;
+    replay.validate(task, digest)?;
+    print_outcome(replay, task)
+}
+
+fn dispatch(
+    command: &OsStr,
+    rest: &[std::ffi::OsString],
+    task: &Task,
+    digest: String,
+) -> Result<()> {
+    match (command.to_str(), rest) {
+        (Some("replay"), [selection, budget, routing]) => {
+            print_outcome(replay_options(digest, selection, budget, routing)?, task)
+        }
+        (Some("checkpoint"), [selection, budget, routing, next]) => save_checkpoint(
+            replay_options(digest, selection, budget, routing)?,
+            task,
+            next,
+        ),
+        (Some("resume"), [checkpoint]) => resume_checkpoint(checkpoint, task, &digest),
+        _ => Err(USAGE.into()),
+    }
+}
+
+fn run(args: &[std::ffi::OsString]) -> Result<()> {
+    let [command, input, rest @ ..] = args else {
         return Err(USAGE.into());
     };
     let bytes = fs::read(input)?;
     let task: Task = serde_json::from_slice(&bytes)?;
     task.validate()?;
     let digest = format!("{:x}", Sha256::digest(&bytes));
-    match (command.to_str(), rest) {
-        (Some("replay"), [selection, budget, routing]) => {
-            print_outcome(replay_options(digest, selection, budget, routing)?, &task)
-        }
-        (Some("checkpoint"), [selection, budget, routing, next]) => {
-            let mut replay = replay_options(digest, selection, budget, routing)?;
-            replay.advance(&task, option(next)?.parse()?)?;
-            println!("{}", serde_json::to_string(&replay)?);
-            Ok(())
-        }
-        (Some("resume"), [checkpoint]) => {
-            let replay: Checkpoint = serde_json::from_slice(&fs::read(checkpoint)?)?;
-            replay.validate(&task, &digest)?;
-            print_outcome(replay, &task)
-        }
-        _ => Err(USAGE.into()),
-    }
+    dispatch(command, rest, &task, digest)
 }
 
 fn main() {
-    if let Err(error) = run() {
+    // Discard argv[0]; the remaining arguments are only local replay options.
+    // nosemgrep: args-os
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    if let Err(error) = run(&args) {
         eprintln!("{error}");
         std::process::exit(1);
     }

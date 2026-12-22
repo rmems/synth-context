@@ -50,6 +50,8 @@ def validate_lineage(cases):
 
 
 def invoke(binary: Path, *args: str | Path):
+    # The executable is resolved from this checkout and the arguments come from local fixtures.
+    # nosemgrep: dangerous-subprocess-use-audit
     completed = subprocess.run(  # nosec B603: fixed local runner, fixture arguments, no shell
         [binary, *args], check=True, capture_output=True, text=True,
     )
