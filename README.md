@@ -55,3 +55,55 @@ Reviewed [Synthetic Factory at `36583e73912b795a486692257d790963aa34c907`](https
 | RAG `pipelines/rag/catalog.py`, `_contract.py`, `generate.py` | `config/rag/CATALOG.json`, `config/rag/plants.jsonl`, Factory registry lookup, and `tests/test_rag.py`. The manifest pins `experiments/rag-mill-lll-r670.py` at `813f93f1969c1c4421e5663492e9663739efa642`, with an AST-based extraction and a stored plants digest. | Keep in Factory. Explicit steps and outcome metadata inform the replay shape. Historical replay parity and artifact-level rights remain under [RM-2805](https://linear.app/rpd-34/issue/RM-2805). |
 
 No Factory implementation, catalog rows, teacher outputs, or vendor payloads were imported. Fixtures in `fixtures/` were authored for this offline verification and are pinned in Git. Preserve their IDs and split assignments for comparable results. This work confers no training or publication approval.
+
+## Resume teacher handoff
+
+From a committed checkout with the Cargo dependency cache populated, run this
+offline command to emit the canonical review bundle to stdout.
+
+```sh
+cargo build --locked --offline && python experiments/resume_teacher.py
+```
+
+The fixed fixture IDs are `print` and `print-missing`. Both use the
+`print-order-v1` development family and a two-record budget. The runner saves
+a checkpoint after the correction and resumes through the fixed decision
+position. The prompt contains the retained records in order, their original
+IDs, the budget, and the response instructions. The teacher view excludes
+events outside that projection, the answer key, and the routing result.
+Python independently derives the decision and required citations from the
+prompt. The review bundle attaches a separate diagnostic when an invisible ID
+names a superseded approval in the pre-decision input.
+
+The two variants retain 3/3 gold evidence records. Both resumed prompts match
+the uninterrupted prompts byte for byte, and all six recorded verdicts match.
+Action accuracy is 4/5 among scorable responses and measures action and target
+independently of citations. Two responses pass, three are rejected (superseded
+approval, invented ID, wrong action), and one is unverified (missing response).
+All responses are simulated. The SFT and preference entries reference the
+case and decisions in the same bundle so their cited evidence, verdicts, and
+shared prompt are available for review.
+
+Run the command twice into separate files and compare them with `cmp` from
+the same checkout. The output uses sorted UTF-8 JSON with fixed separators.
+Resolve the bundle's rights reference within the checkout at its source revision.
+The bundle hashes the original fixture, exact Rust input, prompt, canonical
+proposal and verifier evidence with SHA-256.
+
+The fixtures and simulated responses are original material authored in this
+repository. This section records their origin for offline development review.
+Training and redistribution remain blocked.
+
+### Factory compatibility
+
+The handoff carries the source revision, fixture and replay digests, family,
+split, and a rights reference for the coordinator. The Factory tool-world design
+at [`7b75744`](https://github.com/rmems/synthetic-factory/blob/7b75744086a48ee58750b82a988bf091b34e81c6/docs/tool-world-families-design.md#8-record-contract)
+expects a pack/environment identity, tool schema, replayed tool calls and
+observation digests, and an episode-shaped `training_view`. This context task
+has a prompt and a single recorded decision, so those fields have no direct
+mapping. It also has no teacher route, external provider payload, or provider
+terms. The coordinator can consume the prompt, proposals, provenance and
+verifier evidence directly for offline review. The shared Factory exporter,
+admission policy and teacher transport require those additional bindings for
+their respective workflows.
