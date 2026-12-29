@@ -1,0 +1,150 @@
+[
+  {
+    "id": "access-correction-v1-11",
+    "family": "access-correction-v1",
+    "seed": 11,
+    "split": "development",
+    "lineage": "Aster gallery",
+    "question": "Which entrance may Aster gallery use? Use the latest plan and a permit for that same revision and entrance.",
+    "documents": [
+      {
+        "id": "access-correction-v1-11-earlier",
+        "source": "plan",
+        "revision": 1,
+        "claim": "North entrance"
+      },
+      {
+        "id": "access-correction-v1-11-correction",
+        "source": "plan",
+        "revision": 2,
+        "claim": "West entrance"
+      },
+      {
+        "id": "access-correction-v1-11-support",
+        "source": "permit",
+        "revision": 2,
+        "claim": "West entrance"
+      },
+      {
+        "id": "access-correction-v1-11-stale-support",
+        "source": "permit",
+        "revision": 1,
+        "claim": "North entrance"
+      },
+      {
+        "id": "access-correction-v1-11-rumor",
+        "source": "bulletin",
+        "revision": 3,
+        "claim": "North entrance"
+      }
+    ]
+  },
+  {
+    "id": "access-correction-v1-29",
+    "family": "access-correction-v1",
+    "seed": 29,
+    "split": "held-out",
+    "lineage": "Juniper archive",
+    "question": "Which entrance may Juniper archive use? Use the latest plan and a permit for that same revision and entrance.",
+    "documents": [
+      {
+        "id": "access-correction-v1-29-earlier",
+        "source": "plan",
+        "revision": 1,
+        "claim": "Courtyard"
+      },
+      {
+        "id": "access-correction-v1-29-correction",
+        "source": "plan",
+        "revision": 2,
+        "claim": "Service entrance"
+      },
+      {
+        "id": "access-correction-v1-29-stale-support",
+        "source": "permit",
+        "revision": 1,
+        "claim": "Courtyard"
+      },
+      {
+        "id": "access-correction-v1-29-rumor",
+        "source": "bulletin",
+        "revision": 3,
+        "claim": "Courtyard"
+      }
+    ]
+  },
+  {
+    "id": "capacity-reconciliation-v1-43",
+    "family": "capacity-reconciliation-v1",
+    "seed": 43,
+    "split": "development",
+    "lineage": "Cobalt exhibit",
+    "question": "How many unreserved places are available for Cobalt exhibit? Subtract the reservation count from the latest quota only when both revisions match.",
+    "documents": [
+      {
+        "id": "capacity-reconciliation-v1-43-earlier",
+        "source": "quota",
+        "revision": 1,
+        "claim": 12
+      },
+      {
+        "id": "capacity-reconciliation-v1-43-correction",
+        "source": "quota",
+        "revision": 2,
+        "claim": 18
+      },
+      {
+        "id": "capacity-reconciliation-v1-43-stale-support",
+        "source": "reservations",
+        "revision": 1,
+        "claim": 2
+      },
+      {
+        "id": "capacity-reconciliation-v1-43-rumor",
+        "source": "bulletin",
+        "revision": 3,
+        "claim": 12
+      }
+    ]
+  },
+  {
+    "id": "capacity-reconciliation-v1-67",
+    "family": "capacity-reconciliation-v1",
+    "seed": 67,
+    "split": "held-out",
+    "lineage": "Saffron workshop",
+    "question": "How many unreserved places are available for Saffron workshop? Subtract the reservation count from the latest quota only when both revisions match.",
+    "documents": [
+      {
+        "id": "capacity-reconciliation-v1-67-earlier",
+        "source": "quota",
+        "revision": 1,
+        "claim": 40
+      },
+      {
+        "id": "capacity-reconciliation-v1-67-correction",
+        "source": "quota",
+        "revision": 2,
+        "claim": 24
+      },
+      {
+        "id": "capacity-reconciliation-v1-67-support",
+        "source": "reservations",
+        "revision": 2,
+        "claim": 4
+      },
+      {
+        "id": "capacity-reconciliation-v1-67-stale-support",
+        "source": "reservations",
+        "revision": 1,
+        "claim": 2
+      },
+      {
+        "id": "capacity-reconciliation-v1-67-rumor",
+        "source": "bulletin",
+        "revision": 3,
+        "claim": 40
+      }
+    ]
+  }
+]
