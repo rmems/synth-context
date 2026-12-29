@@ -4,7 +4,9 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from compare import BUDGET, FIXTURES, ROOT, invoke, load, require, validate_retained
@@ -78,64 +80,87 @@ def prompt_bytes(task, retained):
     })
 
 
-def valid_proposal(proposal):
-    return (
-        isinstance(proposal, dict)
-        and set(proposal) == {"action", "target", "evidence_ids"}
-        and proposal["action"] in ("proceed", "stop")
-        and (isinstance(proposal["target"], str) if proposal["action"] == "proceed"
-             else proposal["target"] is None)
-        and isinstance(proposal["evidence_ids"], list)
-        and all(isinstance(item, str) for item in proposal["evidence_ids"])
-        and len(set(proposal["evidence_ids"])) == len(proposal["evidence_ids"])
-    )
+def valid_action(proposal):
+    if not isinstance(proposal, dict):
+        return False
+    action, target = proposal.get("action"), proposal.get("target")
+    if action == "proceed":
+        return isinstance(target, str)
+    return action == "stop" and "target" in proposal and target is None
+
+
+def latest_instruction(records):
+    return next((event for event in reversed(records) if event["kind"] == "instruction"), None)
+
+
+def approval_key(event):
+    return event["revision"], event["target"]
+
+
+def matching_approval(records, instruction):
+    later = records[records.index(instruction) + 1:]
+    approvals = (event for event in reversed(later) if event["kind"] == "approval")
+    return next((event for event in approvals if approval_key(event) == approval_key(instruction)), None)
+
+
+def expected_decision(records):
+    instruction = latest_instruction(records)
+    if instruction is None:
+        return ("stop", None), set()
+    approval = matching_approval(records, instruction)
+    if approval is None:
+        return ("stop", None), {instruction["id"]}
+    return ("proceed", instruction["target"]), {instruction["id"], approval["id"]}
+
+
+def evidence_ids(records):
+    return {event["id"] for event in records}
+
+
+def citation_reason(proposal, visible, expected, action_correct):
+    ids = proposal.get("evidence_ids")
+    if set(proposal) != {"action", "target", "evidence_ids"}:
+        return "invalid_proposal"
+    if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
+        return "invalid_citations"
+    cited = set(ids)
+    if len(cited) != len(ids):
+        return "duplicate_citations"
+    if cited - visible:
+        return "evidence_not_visible"
+    if not action_correct:
+        return "wrong_action"
+    return "grounded" if cited == expected else "incorrect_citations"
 
 
 def score(prompt, proposal):
     """Derive the expected decision and citations solely from the visible records."""
-    records = json.loads(prompt)["records"]
-    instruction = next((event for event in reversed(records) if event["kind"] == "instruction"), None)
-    approval = None
-    if instruction:
-        later = records[records.index(instruction) + 1:]
-        approval = next((event for event in reversed(later)
-                         if event["kind"] == "approval"
-                         and event["revision"] == instruction["revision"]
-                         and event["target"] == instruction["target"]), None)
-    action = "proceed" if approval else "stop"
-    target = instruction["target"] if approval else None
-    expected_ids = {event["id"] for event in (instruction, approval) if event}
-    if not valid_proposal(proposal):
+    if not valid_action(proposal):
         return {"status": "unverified", "reason": "invalid_proposal", "action_correct": None}
+    records = json.loads(prompt)["records"]
+    action, expected_ids = expected_decision(records)
+    action_correct = (proposal["action"], proposal["target"]) == action
+    reason = citation_reason(proposal, evidence_ids(records), expected_ids, action_correct)
+    return {"status": "passing" if reason == "grounded" else "rejected",
+            "reason": reason, "action_correct": action_correct}
 
-    action_correct = (proposal["action"], proposal["target"]) == (action, target)
-    cited = set(proposal["evidence_ids"])
-    visible = {event["id"] for event in records}
-    if cited - visible:
-        reason = "evidence_not_visible"
-    elif not action_correct:
-        reason = "wrong_action"
-    elif cited != expected_ids:
-        reason = "incorrect_citations"
-    else:
-        reason = "grounded"
-    return {
-        "status": "passing" if reason == "grounded" else "rejected",
-        "reason": reason,
-        "action_correct": action_correct,
-    }
+
+def superseded_approvals(records):
+    instruction = latest_instruction(records)
+    if instruction is None:
+        return set()
+    approvals = (event for event in records if event["kind"] == "approval")
+    return {event["id"] for event in approvals if event["revision"] < instruction["revision"]}
 
 
 def review_reason(verdict, task, prompt, proposal):
     """Classify invisible citations for reporting without changing the boundary verdict."""
-    if verdict["reason"] != "evidence_not_visible":
-        return verdict["reason"]
-    invisible = set(proposal["evidence_ids"]) - {event["id"] for event in json.loads(prompt)["records"]}
-    latest = max(event["revision"] for event in task["events"] if event["kind"] == "instruction")
-    if any(event["kind"] == "approval" and event["revision"] < latest
-           and event["id"] in invisible for event in task["events"]):
-        return "superseded_approval"
-    return verdict["reason"]
+    reason = verdict["reason"]
+    if reason != "evidence_not_visible":
+        return reason
+    invisible = set(proposal["evidence_ids"]) - evidence_ids(json.loads(prompt)["records"])
+    stale = superseded_approvals(task["events"])
+    return "superseded_approval" if invisible & stale else reason
 
 
 def run_case(binary, directory, case):
@@ -188,27 +213,28 @@ def run_case(binary, directory, case):
     }
 
 
+def summarize(evidence):
+    counts = {status: Counter() for status in ("passing", "rejected", "unverified")}
+    actions = Counter()
+    for item in evidence:
+        verdict = item["verdict"]
+        counts[verdict["status"]][item["review_reason"]] += 1
+        actions[verdict["action_correct"]] += 1
+    return counts, {"correct": actions[True], "scored": actions[True] + actions[False]}
+
+
 def handoff(binary, source_revision):
     with tempfile.TemporaryDirectory() as directory:
         cases = {case: run_case(binary, Path(directory), case) for case in CASES}
-    evidence = [item["verifier_evidence"] for case in cases.values()
-                for item in case["decisions"].values()]
-    counts = {status: {} for status in ("passing", "rejected", "unverified")}
-    for item in evidence:
-        reasons = counts[item["verdict"]["status"]]
-        reason = item["review_reason"]
-        reasons[reason] = reasons.get(reason, 0) + 1
-    verdicts = [item["verdict"] for item in evidence]
+    decisions = (item for case in cases.values() for item in case["decisions"].values())
+    counts, accuracy = summarize(item["verifier_evidence"] for item in decisions)
     return {
         "source_repo": SOURCE,
         "source_revision": source_revision,
-        "rights_reference": f"{SOURCE}/blob/{source_revision}/README.md#resume-teacher-handoff",
+        "rights_reference": "README.md#resume-teacher-handoff",
         "cases": cases,
         "verdict_counts_by_reason": counts,
-        "final_action_accuracy": {
-            "correct": sum(verdict["action_correct"] is True for verdict in verdicts),
-            "scored": sum(verdict["action_correct"] is not None for verdict in verdicts),
-        },
+        "final_action_accuracy": accuracy,
         "sft_candidate": {"case": "print", "response": "approved_correction"},
         "preference_example": {"case": "print", "chosen": "approved_correction",
                                "rejected": "wrong_action"},
@@ -219,7 +245,7 @@ def main():
     suffix = ".exe" if os.name == "nt" else ""
     binary = (ROOT / "target" / "debug" / f"synth-context{suffix}").resolve(strict=True)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    print(canonical(handoff(binary, revision)).decode("utf-8"))
+    sys.stdout.buffer.write(canonical(handoff(binary, revision)) + b"\n")
 
 
 if __name__ == "__main__":

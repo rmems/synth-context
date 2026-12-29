@@ -86,12 +86,13 @@ shared prompt are available for review.
 
 Run the command twice into separate files and compare them with `cmp` from
 the same checkout. The output uses sorted UTF-8 JSON with fixed separators.
-The bundle identifies the source revision and hashes the original fixture,
-exact Rust input, prompt, canonical proposal and verifier evidence with SHA-256.
+Resolve the bundle's rights reference within the checkout at its source revision.
+The bundle hashes the original fixture, exact Rust input, prompt, canonical
+proposal and verifier evidence with SHA-256.
 
 The fixtures and simulated responses are original material authored in this
 repository. This section records their origin for offline development review.
-The repository supplies no artifact-level training or publication permission.
+Training and redistribution remain blocked.
 
 ### Factory compatibility
 
