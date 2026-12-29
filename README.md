@@ -107,3 +107,71 @@ terms. The coordinator can consume the prompt, proposals, provenance and
 verifier evidence directly for offline review. The shared Factory exporter,
 admission policy and teacher transport require those additional bindings for
 their respective workflows.
+
+## Multi-document context packs
+
+Run from a committed checkout with Python 3.10 or newer. The command uses
+the local Python standard library, with Git supplying the exact checkout revision. It emits canonical UTF-8 JSON
+with the fixture, case input, prompt, response, verifier evidence, and output
+payload SHA-256 digests. The output digest covers the canonical bundle before
+its digest field is added. The CLI checks the supplied revision against HEAD
+in the fixture checkout. Replay records that revision and the Python version.
+
+```sh
+python experiments/multi_document.py --source-revision "$(git rev-parse HEAD)"
+```
+
+To verify a pinned checkout, run the command twice with the same Python
+version, redirect the outputs to two files, and compare them with `cmp`.
+
+- `access-correction-v1` resolves a revised entrance plan only with a permit
+  matching its revision and entrance. Development seed 11 has a current
+  permit. Held-out seed 29 has only a superseded permit.
+- `capacity-reconciliation-v1` computes remaining places from the latest quota
+  and its same-revision reservation ledger. Development seed 43 lacks that
+  ledger. Held-out seed 67 includes it.
+
+Each family has one independently named lineage per split. The fixture and
+oracle files freeze the seeds, document IDs, and split assignment. All four
+cases contain an earlier claim, its correction, a stale supporting document,
+and a conflicting bulletin. Each document costs one slot. Selection ranks
+recognized sources by revision and breaks revision ties in favor of the
+primary source. Selection and tail truncation use two slots and preserve
+source order when presenting retained documents. Full context needs four or
+five slots and is infeasible for all cases at the matched two-slot budget.
+
+Prompts contain only the task, response instructions, budget, and visible
+documents with stable opaque IDs. The simulator reads those prompts. The independent verifier reads
+the separate frozen answer key, checks the final response separately from
+gold evidence retention, and requires exact visible decisive citations for
+a passing verdict. A malformed citation payload rejects the proposal while
+preserving the independently scored answer. All responses are simulated. The authored success claim
+is rejected explicitly for missing decisive evidence on the two absent-support
+cases. The missing responses are unverified.
+
+| Family | Full reference evidence / answers | Tail evidence / answers | Selection evidence / answers |
+| --- | --- | --- | --- |
+| Access correction | 3/3 and 2/2 | 0/3 and 0/2 | 3/3 and 2/2 |
+| Capacity reconciliation | 3/3 and 2/2 | 0/3 and 0/2 | 3/3 and 2/2 |
+
+At selection, each family has two passing baseline responses, two rejected
+authored success claims, and two unverified missing responses. The accuracy
+table measures the deterministic baseline only. These four cases measure
+whole-document retention and typed decisions under this fixture ordering.
+
+### Coordinator handoff
+
+The source fixtures and simulated responses are original repository material
+for offline review. The bundle identifies two development SFT candidates,
+two same-prompt DPO pairs, and four verifier-labeled reward examples. Each
+candidate points to its prompt, recorded response and independent verdict.
+The held-out cases serve evaluation. Admission and training rights are blocked.
+
+| Factory tracker | Available for offline review | Missing bindings |
+| --- | --- | --- |
+| [Exporter #559](https://github.com/rmems/synthetic-factory/issues/559) | Prompt and response, versioned family, seed, lineage, and source digests | Episode-shaped `training_view`, tool schema, action and observation sequence, and export license |
+| [Admission #565](https://github.com/rmems/synthetic-factory/issues/565) | Source revision, fixture hashes, frozen splits, independent oracle verdict and rejection reasons | Sealed policy, registered Factory environment identity, and training-rights determination |
+| [Teacher handoff #566](https://github.com/rmems/synthetic-factory/issues/566) | Exact prompt and response schema for offline review | Provider route, model checkpoint, provider terms, and execution replay |
+
+This bundle is the offline producer handoff for the coordinator under
+[Factory #564](https://github.com/rmems/synthetic-factory/issues/564).

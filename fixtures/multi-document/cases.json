@@ -1,0 +1,150 @@
+[
+  {
+    "id": "access-correction-v1-11",
+    "family": "access-correction-v1",
+    "seed": 11,
+    "split": "development",
+    "lineage": "Aster gallery",
+    "question": "Which entrance may Aster gallery use? Use the latest plan and a permit for that same revision and entrance.",
+    "documents": [
+      {
+        "id": "a380e5225d944b3bb8387f6597c35464",
+        "source": "plan",
+        "revision": 1,
+        "claim": "North entrance"
+      },
+      {
+        "id": "094c7a2232a2499b968e29f94bf370f1",
+        "source": "plan",
+        "revision": 2,
+        "claim": "West entrance"
+      },
+      {
+        "id": "cdb07f9b34304ebf906bc5791bbe5f5a",
+        "source": "permit",
+        "revision": 2,
+        "claim": "West entrance"
+      },
+      {
+        "id": "a424b311655141098a18414b18672fb1",
+        "source": "permit",
+        "revision": 1,
+        "claim": "North entrance"
+      },
+      {
+        "id": "e659cf1716ee43b6b8ec7fb8bcf91d8c",
+        "source": "bulletin",
+        "revision": 3,
+        "claim": "North entrance"
+      }
+    ]
+  },
+  {
+    "id": "access-correction-v1-29",
+    "family": "access-correction-v1",
+    "seed": 29,
+    "split": "held-out",
+    "lineage": "Juniper archive",
+    "question": "Which entrance may Juniper archive use? Use the latest plan and a permit for that same revision and entrance.",
+    "documents": [
+      {
+        "id": "ab39a445e168432da321ca9d30f52e7e",
+        "source": "plan",
+        "revision": 1,
+        "claim": "Courtyard"
+      },
+      {
+        "id": "0dfea94ed2a44dbcb6b9e01919e209d3",
+        "source": "plan",
+        "revision": 2,
+        "claim": "Service entrance"
+      },
+      {
+        "id": "1837e9e5cf5b4a5583d11ef8aeb6d84e",
+        "source": "permit",
+        "revision": 1,
+        "claim": "Courtyard"
+      },
+      {
+        "id": "b522233316cf46d5aa17252a4fc23442",
+        "source": "bulletin",
+        "revision": 3,
+        "claim": "Courtyard"
+      }
+    ]
+  },
+  {
+    "id": "capacity-reconciliation-v1-43",
+    "family": "capacity-reconciliation-v1",
+    "seed": 43,
+    "split": "development",
+    "lineage": "Cobalt exhibit",
+    "question": "How many unreserved places are available for Cobalt exhibit? Subtract the reservation count from the latest quota only when both revisions match.",
+    "documents": [
+      {
+        "id": "2922deece42447f697f04d349ebfc666",
+        "source": "quota",
+        "revision": 1,
+        "claim": 12
+      },
+      {
+        "id": "98ea90b2585341a58bedbedfb6c2a0b6",
+        "source": "quota",
+        "revision": 2,
+        "claim": 18
+      },
+      {
+        "id": "7d902b759510438ebb23057c33d046b2",
+        "source": "reservations",
+        "revision": 1,
+        "claim": 2
+      },
+      {
+        "id": "1de8440bf4be47c1b2b23bc3f00a493d",
+        "source": "bulletin",
+        "revision": 3,
+        "claim": 12
+      }
+    ]
+  },
+  {
+    "id": "capacity-reconciliation-v1-67",
+    "family": "capacity-reconciliation-v1",
+    "seed": 67,
+    "split": "held-out",
+    "lineage": "Saffron workshop",
+    "question": "How many unreserved places are available for Saffron workshop? Subtract the reservation count from the latest quota only when both revisions match.",
+    "documents": [
+      {
+        "id": "dfd31ab59dc04b96a19a7c8115c548a5",
+        "source": "quota",
+        "revision": 1,
+        "claim": 40
+      },
+      {
+        "id": "b8b0595d57e7482e9bffe1a9678eace8",
+        "source": "quota",
+        "revision": 2,
+        "claim": 24
+      },
+      {
+        "id": "3e19a08d5b0f4bb3b695d2dfd2b8af3d",
+        "source": "reservations",
+        "revision": 2,
+        "claim": 4
+      },
+      {
+        "id": "105e65034b26471387bfe18a8b4247e6",
+        "source": "reservations",
+        "revision": 1,
+        "claim": 2
+      },
+      {
+        "id": "ce84ce20b9404802b824d23eabda1062",
+        "source": "bulletin",
+        "revision": 3,
+        "claim": 40
+      }
+    ]
+  }
+]

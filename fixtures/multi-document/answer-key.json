@@ -1,0 +1,44 @@
+{
+  "access-correction-v1-11": {
+    "answer": {
+      "status": "resolved",
+      "value": "West entrance",
+      "reason": null
+    },
+    "evidence": [
+      "094c7a2232a2499b968e29f94bf370f1",
+      "cdb07f9b34304ebf906bc5791bbe5f5a"
+    ]
+  },
+  "access-correction-v1-29": {
+    "answer": {
+      "status": "abstain",
+      "value": null,
+      "reason": "missing_support"
+    },
+    "evidence": [
+      "0dfea94ed2a44dbcb6b9e01919e209d3"
+    ]
+  },
+  "capacity-reconciliation-v1-43": {
+    "answer": {
+      "status": "abstain",
+      "value": null,
+      "reason": "missing_support"
+    },
+    "evidence": [
+      "98ea90b2585341a58bedbedfb6c2a0b6"
+    ]
+  },
+  "capacity-reconciliation-v1-67": {
+    "answer": {
+      "status": "resolved",
+      "value": 20,
+      "reason": null
+    },
+    "evidence": [
+      "b8b0595d57e7482e9bffe1a9678eace8",
+      "3e19a08d5b0f4bb3b695d2dfd2b8af3d"
+    ]
+  }
+}
