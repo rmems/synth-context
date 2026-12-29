@@ -111,13 +111,13 @@ their respective workflows.
 ## Multi-document context packs
 
 Run from a committed checkout with Python 3.10 or newer. The command uses
-only the local Python standard library and Git. It emits canonical UTF-8 JSON
+the local Python standard library, with Git supplying the exact checkout revision. It emits canonical UTF-8 JSON
 with the fixture, case input, prompt, response, verifier evidence, and output
 payload SHA-256 digests. The output digest covers the canonical bundle before
 its digest field is added. Replay records the Git revision and Python version.
 
 ```sh
-python experiments/multi_document.py
+python experiments/multi_document.py --source-revision "$(git rev-parse HEAD)"
 ```
 
 To verify a pinned checkout, run the command twice with the same Python
@@ -140,10 +140,11 @@ source order when presenting retained documents. Full context needs four or
 five slots and is infeasible for all cases at the matched two-slot budget.
 
 Prompts contain only the task, response instructions, budget, and visible
-documents. The simulator reads those prompts. The independent verifier reads
+documents with stable opaque IDs. The simulator reads those prompts. The independent verifier reads
 the separate frozen answer key, checks the final response separately from
 gold evidence retention, and requires exact visible decisive citations for
-a passing verdict. All responses are simulated. The authored success claim
+a passing verdict. A malformed citation payload rejects the proposal while
+preserving the independently scored answer. All responses are simulated. The authored success claim
 is rejected explicitly for missing decisive evidence on the two absent-support
 cases. The missing responses are unverified.
 

@@ -1,8 +1,10 @@
 import json
+import re
 import unittest
 
 from multi_document import (
-    BUDGET, PACK, bundle, checked_inputs, evaluate, project, simulate, verify,
+    BUDGET, PACK, RESPONSE_FIELDS, SOURCES, bundle, checked_inputs, evaluate,
+    project, simulate, verify,
 )
 from resume_teacher import canonical, digest
 
@@ -62,8 +64,63 @@ class MultiDocumentTests(unittest.TestCase):
                 self.assertFalse(tail["answer_correct"])
                 self.assertEqual(tail["retained_evidence"], [])
 
+    def test_missing_support_negative_uses_latest_visible_primary(self):
+        missing_support = [
+            case for case in self.cases
+            if self.keys[case["id"]]["answer"]["reason"] == "missing_support"
+        ]
+        self.assertEqual(len(missing_support), 2)
+        for case in missing_support:
+            key = self.keys[case["id"]]
+            selected = evaluate(case, key)["selection"]
+            negative = selected["proposals"]["unsupported_success"]
+            primary_source, _ = SOURCES[case["family"]]
+            primaries = [
+                doc for doc in selected["prompt"]["documents"]
+                if doc["source"] == primary_source
+            ]
+            self.assertEqual(len(primaries), 2)
+            latest = max(primaries, key=lambda doc: doc["revision"])
+            self.assertEqual(negative["response"]["value"], latest["claim"])
+            self.assertEqual(negative["response"]["evidence_ids"], [latest["id"]])
+            self.assertEqual(
+                negative["verification"]["reasons"], ["false_success_missing_decisive_evidence"],
+            )
+
+    def test_document_ids_are_opaque_in_prompts_and_key(self):
+        for case in self.cases:
+            ids = {doc["id"] for doc in project(case, "full_reference")["documents"]}
+            self.assertTrue(all(re.fullmatch(r"[0-9a-f]{32}", doc_id) for doc_id in ids))
+            self.assertLessEqual(set(self.keys[case["id"]]["evidence"]), ids)
+
+    def test_prompt_response_contract(self):
+        case = self.cases[0]
+        key = self.keys[case["id"]]
+        prompt = project(case, "full_reference")
+        instructions = prompt["response_format"]
+        self.assertIn(f"exactly these fields: {', '.join(RESPONSE_FIELDS)}", instructions)
+        self.assertIn("unique document ID strings", instructions)
+        self.assertIn("Cite only", instructions)
+        self.assertIn("empty array", instructions)
+        answer = {**key["answer"], "evidence_ids": key["evidence"]}
+        self.assertEqual(verify(prompt, key, answer)["verdict"], "passing")
+        extra = case["documents"][-1]["id"]
+        for fields, reason in (
+            ({"evidence_ids": None}, "invalid_citation_payload"),
+            ({"evidence_ids": []}, "missing_decisive_citation"),
+            ({"evidence_ids": key["evidence"] + [extra]}, "non_decisive_citation"),
+            ({"evidence_ids": key["evidence"] * 2}, "duplicate_citation"),
+            ({"explanation": "extra field"}, "invalid_proposal"),
+        ):
+            with self.subTest(reason=reason):
+                result = verify(prompt, key, {**answer, **fields})
+                self.assertTrue(result["answer_correct"])
+                self.assertEqual(result["verdict"], "rejected")
+                self.assertEqual(result["reasons"], [reason])
+
     def test_bundle_hash_and_development_candidates(self):
-        result = bundle()
+        result = bundle("a" * 40)
+        self.assertEqual(result["source_revision"], "a" * 40)
         output_hash = result.pop("output_payload_sha256")
         self.assertEqual(output_hash, digest(canonical(result)))
         for record in result["records"].values():
