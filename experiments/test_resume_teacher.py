@@ -16,7 +16,7 @@ class ResumeTeacherTest(unittest.TestCase):
 
     def test_run_case_excludes_future_events_from_every_runner_input(self):
         task = load(FIXTURES / "print.json")
-        expected = {"events": list(task["events"]), "routes": task["routes"], "limits": task["limits"]}
+        expected = {**task, "events": task["events"][:8]}
         task["events"].append({
             "id": "future", "kind": "instruction", "revision": 3,
             "target": "future labels", "review": 1,
