@@ -8,7 +8,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from resume_teacher import canonical, digest
+from resume_teacher import canonical, checkout_revision, digest
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "fixtures" / "multi-document"
@@ -304,8 +304,15 @@ def bundle(source_revision):
     return {**output, "output_payload_sha256": digest(canonical(output))}
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-revision", required=True, help="Full Git commit of the checkout")
     args = parser.parse_args()
-    sys.stdout.buffer.write(canonical(bundle(args.source_revision)) + b"\n")
+    revision = checkout_revision()
+    if args.source_revision != revision:
+        parser.error(f"--source-revision must match fixture checkout HEAD ({revision})")
+    sys.stdout.buffer.write(canonical(bundle(revision)) + b"\n")
+
+
+if __name__ == "__main__":
+    main()

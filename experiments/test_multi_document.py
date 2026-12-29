@@ -1,10 +1,13 @@
 import json
 import re
 import unittest
+from contextlib import redirect_stderr
+from io import StringIO
+from unittest.mock import patch
 
 from multi_document import (
     BUDGET, PACK, RESPONSE_FIELDS, SOURCES, bundle, checked_inputs, evaluate,
-    project, simulate, verify,
+    main, project, simulate, verify,
 )
 from resume_teacher import canonical, digest
 
@@ -117,6 +120,16 @@ class MultiDocumentTests(unittest.TestCase):
                 self.assertTrue(result["answer_correct"])
                 self.assertEqual(result["verdict"], "rejected")
                 self.assertEqual(result["reasons"], [reason])
+
+    def test_cli_rejects_prior_commit(self):
+        # This commit predates the current opaque fixture IDs.
+        prior_revision = "a0c2d5f2f1b0719e73d08e2d904231f3366c4056"
+        stderr = StringIO()
+        with patch("sys.argv", ["multi_document.py", "--source-revision", prior_revision]):
+            with redirect_stderr(stderr), self.assertRaises(SystemExit) as failure:
+                main()
+        self.assertEqual(failure.exception.code, 2)
+        self.assertIn("must match fixture checkout HEAD", stderr.getvalue())
 
     def test_bundle_hash_and_development_candidates(self):
         result = bundle("a" * 40)

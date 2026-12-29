@@ -114,7 +114,8 @@ Run from a committed checkout with Python 3.10 or newer. The command uses
 the local Python standard library, with Git supplying the exact checkout revision. It emits canonical UTF-8 JSON
 with the fixture, case input, prompt, response, verifier evidence, and output
 payload SHA-256 digests. The output digest covers the canonical bundle before
-its digest field is added. Replay records the Git revision and Python version.
+its digest field is added. The CLI checks the supplied revision against HEAD
+in the fixture checkout. Replay records that revision and the Python version.
 
 ```sh
 python experiments/multi_document.py --source-revision "$(git rev-parse HEAD)"

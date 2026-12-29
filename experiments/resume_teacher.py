@@ -241,10 +241,15 @@ def handoff(binary, source_revision):
     }
 
 
+def checkout_revision():
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    return revision
+
+
 def main():
     suffix = ".exe" if os.name == "nt" else ""
     binary = (ROOT / "target" / "debug" / f"synth-context{suffix}").resolve(strict=True)
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    revision = checkout_revision()
     sys.stdout.buffer.write(canonical(handoff(binary, revision)) + b"\n")
 
 
